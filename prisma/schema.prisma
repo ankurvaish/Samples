@@ -1,0 +1,462 @@
+// Portfolio Manager — data model
+// SQLite for the MVP (zero-config, file-based). The schema is written to be
+// portable to Postgres: switch `provider` to "postgresql" and set DATABASE_URL.
+// SQLite has no native enums/arrays, so enum-like fields are strings (documented
+// inline) and list-like fields are JSON strings.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & access
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  baseCurrency String   @default("INR")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  accounts        Account[]
+  dataSources     DataSource[]
+  holdings        Holding[]
+  transactions    Transaction[]
+  liabilities     Liability[]
+  goals           Goal[]
+  riskProfile     RiskProfile?
+  snapshots       PortfolioSnapshot[]
+  recommendations Recommendation[]
+  rebalanceActions RebalanceAction[]
+  alerts          Alert[]
+  watchlistItems  WatchlistItem[]
+  decisionLogs    DecisionLog[]
+  auditLogs       AuditLog[]
+  importJobs      FeedImportJob[]
+  importFiles     ImportFile[]
+}
+
+// A logical account: a broker demat, an MF folio house, a bank account, a loan
+// account. Holdings/transactions roll up to an account, accounts to a user.
+model Account {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  // BROKER | MF | BANK | LOAN | MANUAL
+  kind       String   @default("MANUAL")
+  institution String?
+  currency   String   @default("INR")
+  externalId String?  // broker/folio account number
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  holdings     Holding[]
+  transactions Transaction[]
+  liabilities  Liability[]
+  dataSource   DataSource? @relation(fields: [dataSourceId], references: [id])
+  dataSourceId String?
+}
+
+// ---------------------------------------------------------------------------
+// Data ingestion layer
+// ---------------------------------------------------------------------------
+
+// A configured connection to a feed: a broker API, a CAMS/KFintech statement
+// pipeline, a bank feed, or a manual/CSV channel. Adapters are keyed by `adapter`.
+model DataSource {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  // BROKER | MF_RTA | BANK | LOAN | CSV | MANUAL | EMAIL
+  type       String
+  // adapter key, e.g. zerodha, groww, upstox, angelone, icicidirect, cams,
+  // kfintech, generic_csv, manual
+  adapter    String
+  status     String   @default("active") // active | paused | error
+  // encrypted credentials / config as JSON string (tokens, folio refs, etc.)
+  config     String?
+  lastSyncAt DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  accounts   Account[]
+  importJobs FeedImportJob[]
+}
+
+// One ingestion run (manual upload, scheduled sync, or API pull).
+model FeedImportJob {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dataSourceId String?
+  dataSource   DataSource? @relation(fields: [dataSourceId], references: [id])
+  // MANUAL | CSV | API | SCHEDULED | EMAIL
+  trigger      String   @default("MANUAL")
+  adapter      String
+  status       String   @default("pending") // pending | running | success | partial | failed
+  // counters
+  rowsTotal    Int      @default(0)
+  rowsImported Int      @default(0)
+  rowsSkipped  Int      @default(0)
+  rowsFailed   Int      @default(0)
+  // JSON: validation errors, reconciliation notes, dedup summary
+  report       String?
+  startedAt    DateTime @default(now())
+  finishedAt   DateTime?
+
+  files ImportFile[]
+}
+
+// A raw uploaded file kept for audit/replay.
+model ImportFile {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String?
+  job       FeedImportJob? @relation(fields: [jobId], references: [id])
+  filename  String
+  mimeType  String?
+  sizeBytes Int      @default(0)
+  // checksum for dedup of identical re-uploads
+  checksum  String?
+  // raw text content stored for MVP (small statements); move to object storage later
+  rawText   String?
+  createdAt DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Reference data
+// ---------------------------------------------------------------------------
+
+// Canonical instrument master: equities, ETFs, MF schemes, bonds, cash.
+model Instrument {
+  id        String   @id @default(cuid())
+  // EQUITY | ETF | MUTUAL_FUND | BOND | CASH | OTHER
+  type      String
+  symbol    String?  // NSE/BSE symbol or scheme code
+  isin      String?  @unique
+  name      String
+  exchange  String?  // NSE | BSE | null
+  currency  String   @default("INR")
+  sector    String?
+  industry  String?
+  // LARGE | MID | SMALL | MULTI | NA
+  marketCap String?  @default("NA")
+  // benchmark symbol this instrument is compared against
+  benchmark String?
+  meta      String?  // JSON: misc attributes
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  holdings     Holding[]
+  transactions Transaction[]
+  prices       Price[]
+  mutualFund   MutualFund?
+
+  @@index([symbol])
+  @@index([type])
+}
+
+// Time series of prices/NAVs from the market-data provider abstraction.
+model Price {
+  id           String   @id @default(cuid())
+  instrumentId String
+  instrument   Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  asOf         DateTime
+  price        Float
+  source       String   @default("manual") // manual | provider | import
+  createdAt    DateTime @default(now())
+
+  @@unique([instrumentId, asOf])
+  @@index([instrumentId])
+}
+
+// MF-specific attributes tied 1:1 to an Instrument of type MUTUAL_FUND.
+model MutualFund {
+  id            String   @id @default(cuid())
+  instrumentId  String   @unique
+  instrument    Instrument @relation(fields: [instrumentId], references: [id], onDelete: Cascade)
+  schemeCode    String?
+  amc           String?
+  // EQUITY | DEBT | HYBRID | LIQUID | INDEX | OTHER
+  category      String?
+  subCategory   String?  // e.g. Large Cap, Flexi Cap, Liquid
+  plan          String?  // DIRECT | REGULAR
+  option        String?  // GROWTH | IDCW
+  expenseRatio  Float?
+  exitLoadRules String?  // JSON: [{ uptoDays, percent }]
+  // JSON: top holdings [{ name, isin, weight, sector, marketCap }] for overlap
+  portfolioHoldings String?
+  riskGrade     String?  // LOW | MODERATE | HIGH | VERY_HIGH
+  updatedAt     DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Positions & cash
+// ---------------------------------------------------------------------------
+
+model Holding {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId    String?
+  account      Account? @relation(fields: [accountId], references: [id])
+  instrumentId String
+  instrument   Instrument @relation(fields: [instrumentId], references: [id])
+  quantity     Float
+  avgCost      Float    // per unit, in instrument currency
+  // optional manual override of current price (else latest Price is used)
+  currentPrice Float?
+  asOf         DateTime @default(now())
+  // CASH holdings carry value in avgCost*quantity; flagged liquid
+  isLiquid     Boolean  @default(false)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+  @@index([instrumentId])
+}
+
+model Transaction {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId    String?
+  account      Account? @relation(fields: [accountId], references: [id])
+  instrumentId String?
+  instrument   Instrument? @relation(fields: [instrumentId], references: [id])
+  // BUY | SELL | DIVIDEND | SIP | REDEEM | INTEREST | DEPOSIT | WITHDRAWAL | EMI | FEE
+  type         String
+  tradeDate    DateTime
+  quantity     Float    @default(0)
+  price        Float    @default(0)
+  amount       Float    // signed cashflow used by XIRR (outflow negative)
+  fees         Float    @default(0)
+  // dedup key derived from source row (external txn id or hash)
+  externalId   String?
+  importJobId  String?
+  notes        String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([tradeDate])
+  @@unique([userId, externalId])
+}
+
+// ---------------------------------------------------------------------------
+// Liabilities
+// ---------------------------------------------------------------------------
+
+model Liability {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId     String?
+  account       Account? @relation(fields: [accountId], references: [id])
+  name          String
+  // HOME_LOAN | CAR_LOAN | PERSONAL_LOAN | CREDIT_CARD | EDUCATION_LOAN | OTHER
+  kind          String
+  principal     Float    // original principal
+  outstanding   Float    // current outstanding
+  interestRate  Float    // annual %
+  emiAmount     Float    @default(0)
+  emiDay        Int?     // day of month
+  startDate     DateTime?
+  endDate       DateTime?
+  tenureMonths  Int?
+  lender        String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Planning & profile
+// ---------------------------------------------------------------------------
+
+model Goal {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  // RETIREMENT | EDUCATION | HOME | EMERGENCY | WEALTH | CUSTOM
+  kind          String   @default("CUSTOM")
+  targetAmount  Float
+  targetDate    DateTime
+  currentAmount Float    @default(0) // earmarked today
+  monthlyContribution Float @default(0)
+  // assumed annual return % used for projection
+  expectedReturn Float   @default(10)
+  inflationRate  Float   @default(6)
+  priority       Int     @default(3) // 1 high .. 5 low
+  // JSON list of holding ids earmarked to this goal (optional mapping)
+  linkedHoldings String?
+  notes          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model RiskProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // CONSERVATIVE | MODERATE | BALANCED | GROWTH | AGGRESSIVE
+  appetite        String   @default("BALANCED")
+  // SHORT (<3y) | MEDIUM (3-7y) | LONG (>7y)
+  horizon         String   @default("LONG")
+  // target allocation as JSON: { equity, debt, cash, gold, ... } percentages
+  targetAllocation String?
+  maxSinglePosition Float  @default(10)  // % cap per instrument
+  maxSectorExposure Float  @default(30)  // % cap per sector
+  // optional market assumptions JSON: { equityReturn, debtReturn, inflation }
+  marketAssumptions String?
+  liquidityNeedMonths Int  @default(6)   // emergency cash runway target
+  updatedAt       DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Computed state, recommendations, decisions
+// ---------------------------------------------------------------------------
+
+// Point-in-time portfolio valuation + analytics, cached for charts/history.
+model PortfolioSnapshot {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  asOf          DateTime @default(now())
+  totalAssets   Float
+  totalLiabilities Float
+  netWorth      Float
+  investedValue Float
+  // JSON blobs of computed analytics for the day
+  assetAllocation String?  // { equity, mf, cash, ... }
+  sectorAllocation String?
+  marketCapAllocation String?
+  metrics       String?    // { xirr, cagr, volatility, drawdown, concentration }
+  createdAt     DateTime @default(now())
+
+  @@index([userId, asOf])
+}
+
+model Recommendation {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // REBALANCE | REDUCE_CONCENTRATION | EXIT_WEAK | ADD_DIVERSIFIER |
+  // TAX_HARVEST | LIQUIDITY | GOAL_GAP | SWITCH_BETTER
+  category    String
+  // BUY | SELL | HOLD | SWITCH | TRIM | ADD
+  action      String
+  title       String
+  instrumentId String?
+  // structured rationale separating facts / assumptions / recommendation
+  rationale   String   // JSON: { facts:[], assumptions:[], recommendation, risks:[] }
+  // 0-100 priority score from the engine
+  score       Float    @default(0)
+  // LOW | MEDIUM | HIGH
+  confidence  String   @default("MEDIUM")
+  riskWarning String?
+  // tax/exit-load/liquidity flags JSON
+  considerations String?
+  status      String   @default("open") // open | accepted | dismissed | executed
+  generatedAt DateTime @default(now())
+
+  rebalanceActions RebalanceAction[]
+  decisionLogs     DecisionLog[]
+
+  @@index([userId, status])
+}
+
+model RebalanceAction {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendationId String?
+  recommendation  Recommendation? @relation(fields: [recommendationId], references: [id])
+  instrumentId    String?
+  // BUY | SELL | SWITCH
+  action          String
+  // suggested quantity and/or amount
+  quantity        Float?
+  amount          Float?
+  fromInstrumentId String?
+  toInstrumentId   String?
+  rationale       String?
+  status          String   @default("suggested") // suggested | planned | done | skipped
+  createdAt       DateTime @default(now())
+}
+
+model Alert {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // CONCENTRATION | DRAWDOWN | GOAL_OFFTRACK | PRICE | LIQUIDITY | REBALANCE | EXIT_LOAD
+  type      String
+  severity  String   @default("info") // info | warning | critical
+  title     String
+  message   String
+  instrumentId String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model WatchlistItem {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  instrumentId String?
+  symbol       String?
+  name         String
+  targetPrice  Float?
+  note         String?
+  createdAt    DateTime @default(now())
+}
+
+// Immutable record of every recommendation surfaced and every user action.
+model DecisionLog {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recommendationId String?
+  recommendation   Recommendation? @relation(fields: [recommendationId], references: [id])
+  // RECOMMENDED | ACCEPTED | DISMISSED | EXECUTED | NOTE
+  event            String
+  summary          String
+  // snapshot of context used for the decision (facts/assumptions) as JSON
+  context          String?
+  createdAt        DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Technical audit trail (auth, imports, data mutations).
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String?
+  entityId  String?
+  meta      String?  // JSON
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}

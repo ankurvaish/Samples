@@ -1,1 +1,73 @@
-# Samples
+# Portfolio Manager
+
+A mobile-first financial portfolio management system: track stocks, mutual funds,
+cash, liabilities and goals; analyse allocation, risk and overlap; get
+decision-support recommendations and an AI copilot — all grounded in your data.
+
+> **Decision support, not financial advice.** Every recommendation separates
+> facts, assumptions and recommendations, and carries a confidence level and risk
+> warning.
+
+## Quick start
+
+```bash
+npm install            # installs deps + generates Prisma client
+npx prisma db push     # create the SQLite schema
+npm run db:seed        # load a realistic demo portfolio
+npm run dev            # http://localhost:3000
+```
+
+**Demo login:** `demo@portfolio.app` / `demo1234`
+
+To enable the LLM-backed copilot, set `ANTHROPIC_API_KEY` in `.env`
+(model defaults to `claude-fable-5`). Without a key, the copilot runs a
+deterministic, data-grounded fallback so the feature still works offline.
+
+## Tech stack (and why)
+
+| Layer | Choice | Why |
+|---|---|---|
+| Full-stack | **Next.js 14 (App Router) + TypeScript** | One codebase serves the mobile-responsive UI **and** the API. Fastest path to a deployable MVP; API routes are the natural home for future feed adapters and scheduled syncs. |
+| UI | **Tailwind CSS + Recharts** | Mobile-first utility styling; charts with no heavy config. The layout is a phone-width column that also works on desktop browsers. |
+| DB | **Prisma + SQLite** | Zero-config, file-based for the MVP. The schema is Postgres-portable — flip the datasource `provider` and `DATABASE_URL` for production. |
+| Auth | **JWT (jose) + bcrypt, httpOnly cookie** | Secure, dependency-light session auth without an external identity provider. |
+| AI | **Anthropic SDK** with a rules fallback | Grounded copilot with strict guardrails; degrades gracefully without a key. |
+| Ingestion | **Adapter pattern** (`src/lib/ingestion`) | Manual / CSV / Excel today; broker, CAMS/KFintech, bank adapters drop into the same pipeline tomorrow. |
+
+## What's built (MVP)
+
+- Secure auth (register / login / session) and a mobile bottom-nav shell
+- **Dashboard**: net worth, P&L, XIRR, asset allocation, top holdings, movers, −20% stress
+- **Portfolio**: holdings, funds, sector/market-cap exposure, concentration, fund overlap + look-through stock exposure
+- **Goals**: projection, Monte-Carlo success probability, progress tracking
+- **Advisor**: prioritized recommendations with facts/assumptions/risks, confidence, and tax/exit-load/liquidity considerations; accept/dismiss → decision log
+- **Liabilities**, **Risk profile**, **Import center** (CSV/Excel + history), **Feed connections**, **Decision log**, **Alerts & watchlist**
+- **AI Copilot**: answers portfolio questions grounded in your data, citing the facts used
+
+## Project structure
+
+```
+prisma/
+  schema.prisma        # full data model (users -> holdings -> recs -> audit)
+  seed.ts              # demo portfolio
+src/
+  app/
+    (app)/             # authenticated, bottom-nav screens
+      dashboard, portfolio, goals, advisor, copilot, more,
+      liabilities, risk, import, connections, decisions, alerts
+    api/               # REST endpoints (auth, portfolio, holdings, goals, ...)
+    login/             # public auth screen
+  components/          # UI primitives, nav, header, charts
+  lib/
+    portfolio.ts       # core analytics (allocation, concentration, XIRR, overlap)
+    finance.ts         # pure math (XIRR, CAGR, volatility, drawdown, goal prob)
+    recommendations.ts # recommendation engine + downside scenarios
+    copilot.ts         # AI copilot (LLM + grounded rules fallback)
+    ingestion/         # adapter interface, CSV adapter, broker stubs, importer
+    marketdata.ts      # pluggable market-data provider abstraction
+    auth.ts, db.ts, api.ts, format.ts
+```
+
+See **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** for the full product vision,
+system architecture, data model, ingestion design, analytics & recommendation
+logic, AI guardrails, UX spec, roadmap and phased implementation plan.

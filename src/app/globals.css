@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  @apply bg-gray-50 text-gray-900 antialiased;
+}
+
+/* Mobile-first: app content is constrained to a phone-like column and centered
+   on larger screens so the same layout works on web and mobile browsers. */
+.app-frame {
+  @apply mx-auto w-full max-w-md min-h-screen bg-gray-50 pb-20 sm:max-w-lg;
+}
+
+.card {
+  @apply rounded-2xl bg-white p-4 shadow-sm border border-gray-100;
+}
+
+.stat-label {
+  @apply text-xs font-medium uppercase tracking-wide text-gray-500;
+}
+
+.btn {
+  @apply inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition active:scale-[0.98];
+}
+.btn-primary {
+  @apply btn bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50;
+}
+.btn-ghost {
+  @apply btn bg-gray-100 text-gray-700 hover:bg-gray-200;
+}
+.input {
+  @apply w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100;
+}
+.label {
+  @apply mb-1 block text-xs font-medium text-gray-600;
+}
+.pill {
+  @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium;
+}
+.chip {
+  @apply rounded-full bg-gray-100 px-3 py-1.5 text-xs font-medium text-gray-700 whitespace-nowrap;
+}
