@@ -275,3 +275,8 @@ prisma/dev.db-journal
 .vercel
 *.tsbuildinfo
 next-env.d.ts
+
+# Share/tunnel runtime artifacts
+/bin/
+.share-server.log
+.share-tunnel.log

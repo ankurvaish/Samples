@@ -23,6 +23,29 @@ To enable the LLM-backed copilot, set `ANTHROPIC_API_KEY` in `.env`
 (model defaults to `claude-fable-5`). Without a key, the copilot runs a
 deterministic, data-grounded fallback so the feature still works offline.
 
+## Open it on your phone (private URL)
+
+The app is **login-gated** (JWT auth) — nobody sees your data without
+credentials, so any shared URL is already private. To get a public link you can
+open on a phone:
+
+```bash
+npm run share
+```
+
+This boots the server (installing deps + seeding on first run) and opens an
+account-less **Cloudflare quick tunnel**, printing an `https://…trycloudflare.com`
+URL. For an **extra password gate** in front of the app, use ngrok:
+
+```bash
+NGROK_AUTHTOKEN=<token> BASIC_AUTH="me:secret" npm run share
+```
+
+> Requires outbound network egress. Cloud sandboxes with a locked-down egress
+> allowlist (only GitHub/npm) will block the tunnel — run it where general egress
+> is allowed (a local machine, or a web session created with a permissive network
+> policy). The script detects a blocked egress and tells you.
+
 ## Tech stack (and why)
 
 | Layer | Choice | Why |
