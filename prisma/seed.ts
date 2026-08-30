@@ -3,14 +3,23 @@ import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
+// All login accounts created by this seed. Test users share the demo user's
+// password style so they are easy to remember.
+const TEST_USERS = [
+  { email: 'alice@portfolio.app', name: 'Alice (Growth)', appetite: 'GROWTH' },
+  { email: 'bob@portfolio.app', name: 'Bob (Conservative)', appetite: 'CONSERVATIVE' },
+  { email: 'priya@portfolio.app', name: 'Priya (Aggressive)', appetite: 'AGGRESSIVE' },
+];
+const SEED_EMAILS = ['demo@portfolio.app', ...TEST_USERS.map((u) => u.email)];
+
 async function main() {
   const email = 'demo@portfolio.app';
   const passwordHash = await bcrypt.hash('demo1234', 10);
 
-  // Reset demo user idempotently (cascades holdings, txns, expenses, etc.)
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    await prisma.user.delete({ where: { id: existing.id } });
+  // Reset all seed users idempotently (cascades holdings, txns, expenses, etc.)
+  for (const e of SEED_EMAILS) {
+    const u = await prisma.user.findUnique({ where: { email: e } });
+    if (u) await prisma.user.delete({ where: { id: u.id } });
   }
   // Instruments/prices/MFs are global (not user-scoped), so clear them too to
   // keep the seed re-runnable without unique-constraint (ISIN) collisions.
@@ -62,6 +71,10 @@ async function main() {
     { symbol: 'IEX', name: 'Indian Energy Exchange', isin: 'INE022Q01020', sector: 'Financials', cap: 'SMALL', qty: 300, avg: 180, ltp: 152 },
   ];
 
+  // instrument reference maps so test users can reuse the same instruments
+  const equityRef: Record<string, { id: string; ltp: number }> = {};
+  const mfRef: Record<string, { id: string; nav: number }> = {};
+
   for (const e of equities) {
     const inst = await prisma.instrument.create({
       data: {
@@ -73,6 +86,7 @@ async function main() {
     await prisma.holding.create({
       data: { userId: user.id, accountId: brokerAcc.id, instrumentId: inst.id, quantity: e.qty, avgCost: e.avg, currentPrice: e.ltp },
     });
+    equityRef[e.symbol] = { id: inst.id, ltp: e.ltp };
   }
 
   // --- Mutual funds with underlying holdings (for overlap) ---
@@ -132,6 +146,7 @@ async function main() {
     await prisma.holding.create({
       data: { userId: user.id, accountId: mfAcc.id, instrumentId: inst.id, quantity: m.qty, avgCost: m.avg, currentPrice: m.nav, isLiquid: m.category === 'LIQUID' },
     });
+    mfRef[m.name] = { id: inst.id, nav: m.nav };
   }
 
   // --- Cash ---
@@ -239,7 +254,108 @@ async function main() {
     data: { userId: user.id, event: 'NOTE', summary: 'Initial portfolio imported from broker + CAMS statements.' },
   });
 
-  console.log(`Seeded demo user: ${email} / demo1234`);
+  // -------------------------------------------------------------------------
+  // Test users — each with their own portfolio, goal, income and expenses.
+  // Login password for every test user is: test1234
+  // -------------------------------------------------------------------------
+  interface UserSpec {
+    email: string; name: string; appetite: string; exp: number; cash: number;
+    equities: { sym: string; qty: number; avg: number }[];
+    funds: { name: string; qty: number; avg: number }[];
+    goals: { name: string; kind: string; target: number; years: number; current: number; monthly: number; ret: number }[];
+  }
+
+  async function makeUser(spec: UserSpec) {
+    const u = await prisma.user.create({
+      data: { email: spec.email, name: spec.name, passwordHash: await bcrypt.hash('test1234', 10) },
+    });
+    await prisma.riskProfile.create({
+      data: { userId: u.id, appetite: spec.appetite, horizon: 'LONG', liquidityNeedMonths: 6 },
+    });
+    const acc = await prisma.account.create({ data: { userId: u.id, name: 'Portfolio', kind: 'BROKER' } });
+
+    for (const h of spec.equities) {
+      const ref = equityRef[h.sym];
+      if (!ref) continue;
+      await prisma.holding.create({
+        data: { userId: u.id, accountId: acc.id, instrumentId: ref.id, quantity: h.qty, avgCost: h.avg, currentPrice: ref.ltp },
+      });
+      await prisma.transaction.create({
+        data: { userId: u.id, type: 'BUY', tradeDate: monthStart(10), amount: -(h.qty * h.avg), externalId: `${spec.email}:BUY:${h.sym}` },
+      });
+    }
+    for (const h of spec.funds) {
+      const ref = mfRef[h.name];
+      if (!ref) continue;
+      await prisma.holding.create({
+        data: { userId: u.id, accountId: acc.id, instrumentId: ref.id, quantity: h.qty, avgCost: h.avg, currentPrice: ref.nav, isLiquid: h.name.includes('Liquid') },
+      });
+      await prisma.transaction.create({
+        data: { userId: u.id, type: 'SIP', tradeDate: monthStart(9), amount: -(h.qty * h.avg), externalId: `${spec.email}:SIP:${h.name}` },
+      });
+    }
+    if (spec.cash > 0) {
+      await prisma.holding.create({
+        data: { userId: u.id, accountId: acc.id, instrumentId: cashInst.id, quantity: 1, avgCost: spec.cash, currentPrice: spec.cash, isLiquid: true },
+      });
+    }
+    for (const g of spec.goals) {
+      await prisma.goal.create({
+        data: { userId: u.id, name: g.name, kind: g.kind, targetAmount: g.target, targetDate: yearsOut(g.years), currentAmount: g.current, monthlyContribution: g.monthly, expectedReturn: g.ret },
+      });
+    }
+    // 6 months of income + expenses so the Analytics charts are populated
+    const cats: [string, string, number][] = [
+      ['HOUSING', 'Rent', spec.exp * 0.4],
+      ['FOOD', 'Groceries & dining', spec.exp * 0.25],
+      ['TRANSPORT', 'Commute', spec.exp * 0.12],
+      ['UTILITIES', 'Bills', spec.exp * 0.1],
+      ['SHOPPING', 'Misc', spec.exp * 0.13],
+    ];
+    for (let m = 5; m >= 0; m--) {
+      if (m % 3 === 0) {
+        await prisma.transaction.create({
+          data: { userId: u.id, type: 'DIVIDEND', tradeDate: monthStart(m), amount: 2000 + Math.round(Math.random() * 3000), externalId: `${spec.email}:DIV:${m}` },
+        });
+      }
+      await prisma.transaction.create({
+        data: { userId: u.id, type: 'INTEREST', tradeDate: monthStart(m), amount: 700 + Math.round(Math.random() * 600), externalId: `${spec.email}:INT:${m}` },
+      });
+      for (const [cat, desc, amt] of cats) {
+        const d = monthStart(m);
+        d.setDate(5 + Math.floor(Math.random() * 20));
+        await prisma.expense.create({
+          data: { userId: u.id, category: cat, description: desc, amount: Math.round(amt), spentAt: d, recurring: cat === 'HOUSING' },
+        });
+      }
+    }
+  }
+
+  const testSpecs: UserSpec[] = [
+    {
+      email: 'alice@portfolio.app', name: 'Alice (Growth)', appetite: 'GROWTH', exp: 65000, cash: 200000,
+      equities: [{ sym: 'RELIANCE', qty: 20, avg: 2400 }, { sym: 'INFY', qty: 30, avg: 1500 }, { sym: 'ICICIBANK', qty: 40, avg: 950 }],
+      funds: [{ name: 'UTI Nifty 50 Index Fund - Direct - Growth', qty: 2000, avg: 115 }, { name: 'HDFC Liquid Fund - Direct - Growth', qty: 40, avg: 4500 }],
+      goals: [{ name: 'Retirement', kind: 'RETIREMENT', target: 30000000, years: 20, current: 1500000, monthly: 30000, ret: 12 }],
+    },
+    {
+      email: 'bob@portfolio.app', name: 'Bob (Conservative)', appetite: 'CONSERVATIVE', exp: 45000, cash: 500000,
+      equities: [{ sym: 'HDFCBANK', qty: 30, avg: 1550 }],
+      funds: [{ name: 'SBI Corporate Bond Fund - Direct - Growth', qty: 8000, avg: 13.5 }, { name: 'HDFC Liquid Fund - Direct - Growth', qty: 120, avg: 4600 }],
+      goals: [{ name: 'Emergency Fund', kind: 'EMERGENCY', target: 500000, years: 1, current: 300000, monthly: 20000, ret: 6 }],
+    },
+    {
+      email: 'priya@portfolio.app', name: 'Priya (Aggressive)', appetite: 'AGGRESSIVE', exp: 80000, cash: 100000,
+      equities: [{ sym: 'TATAMOTORS', qty: 60, avg: 700 }, { sym: 'DIXON', qty: 6, avg: 10500 }, { sym: 'IEX', qty: 400, avg: 175 }],
+      funds: [{ name: 'Parag Parikh Flexi Cap Fund - Direct - Growth', qty: 2500, avg: 55 }, { name: 'Mirae Asset Large & Midcap - Direct - Growth', qty: 1500, avg: 100 }],
+      goals: [{ name: 'Wealth Creation', kind: 'WEALTH', target: 20000000, years: 15, current: 800000, monthly: 40000, ret: 14 }],
+    },
+  ];
+  for (const s of testSpecs) await makeUser(s);
+
+  console.log(`Seeded demo user:  ${email} / demo1234`);
+  console.log('Seeded test users (password: test1234):');
+  for (const s of testSpecs) console.log(`  - ${s.email}  (${s.name})`);
 }
 
 main()

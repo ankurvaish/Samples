@@ -8,20 +8,39 @@ decision-support recommendations and an AI copilot — all grounded in your data
 > facts, assumptions and recommendations, and carries a confidence level and risk
 > warning.
 
-## Quick start (Windows, macOS, Linux)
+## Launch it (easiest)
 
-Prerequisite: **Node.js 18.18+** (LTS recommended) — from https://nodejs.org.
-The same three commands work identically on every OS (Windows PowerShell or
-Command Prompt, macOS/Linux Terminal):
+Install **Node.js 18.18+** once (LTS, from https://nodejs.org), then:
+
+- **macOS** — double-click **`launch.command`** (first time: right-click → Open).
+- **Windows** — double-click **`launch.bat`**.
+- **Any OS / terminal** — run **`npm run launch`**.
+
+The launcher installs everything on first run, sets up the database with demo +
+test data, starts the server, and opens **http://localhost:3000** in your
+browser automatically. Run it again anytime to reopen the app.
+
+### Logins
+
+| Email | Password | Profile |
+|---|---|---|
+| `demo@portfolio.app` | `demo1234` | Full demo portfolio |
+| `alice@portfolio.app` | `test1234` | Growth investor |
+| `bob@portfolio.app` | `test1234` | Conservative investor |
+| `priya@portfolio.app` | `test1234` | Aggressive investor |
+
+You can also register a fresh account from the login screen.
+
+## Manual setup (Windows, macOS, Linux)
+
+The same three commands work on every OS (Windows PowerShell/Command Prompt,
+macOS/Linux Terminal):
 
 ```bash
 npm install     # installs deps + generates Prisma client
-npm run setup   # creates .env, builds the SQLite DB, loads demo data
+npm run setup   # creates .env, builds the SQLite DB, loads demo + test data
 npm run dev     # serves http://localhost:3000  (localhost only)
 ```
-
-Open **http://localhost:3000** in any browser. **Demo login:**
-`demo@portfolio.app` / `demo1234`.
 
 ### Runs on localhost only
 
@@ -82,6 +101,8 @@ NGROK_AUTHTOKEN=<token> BASIC_AUTH="me:secret" npm run share
 - **Goals**: projection, Monte-Carlo success probability, progress tracking
 - **Advisor**: prioritized recommendations with facts/assumptions/risks, confidence, and tax/exit-load/liquidity considerations; accept/dismiss → decision log
 - **Liabilities**, **Risk profile**, **Import center** (CSV/Excel + history), **Feed connections**, **Decision log**, **Alerts & watchlist**
+- **Analytics**: monthly revenue (dividends + interest), income vs expenses, invested per month
+- **Expense Tracker**: category breakdown, recurring flag, feeds cash-runway
 - **AI Copilot**: answers portfolio questions grounded in your data, citing the facts used
 
 ## Project structure
@@ -89,17 +110,19 @@ NGROK_AUTHTOKEN=<token> BASIC_AUTH="me:secret" npm run share
 ```
 prisma/
   schema.prisma        # full data model (users -> holdings -> recs -> audit)
-  seed.ts              # demo portfolio
+  seed.ts              # demo portfolio + test users
 src/
   app/
     (app)/             # authenticated, bottom-nav screens
       dashboard, portfolio, goals, advisor, copilot, more,
-      liabilities, risk, import, connections, decisions, alerts
+      liabilities, risk, import, connections, decisions, alerts,
+      analytics, expenses
     api/               # REST endpoints (auth, portfolio, holdings, goals, ...)
     login/             # public auth screen
   components/          # UI primitives, nav, header, charts
   lib/
     portfolio.ts       # core analytics (allocation, concentration, XIRR, overlap)
+    analyticsMonthly.ts# monthly income / expenses aggregation
     finance.ts         # pure math (XIRR, CAGR, volatility, drawdown, goal prob)
     recommendations.ts # recommendation engine + downside scenarios
     copilot.ts         # AI copilot (LLM + grounded rules fallback)
