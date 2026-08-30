@@ -12,9 +12,11 @@ decision-support recommendations and an AI copilot — all grounded in your data
 
 Install **Node.js 18.18+** once (LTS, from https://nodejs.org), then:
 
-- **macOS** — double-click **`launch.command`** (first time: right-click → Open).
-- **Windows** — double-click **`launch.bat`**.
-- **Any OS / terminal** — run **`npm run launch`**.
+- **Any OS** — run **`npm run launch`** in a terminal (the reliable path everywhere).
+- **Windows** — or just double-click **`launch.bat`**.
+- **macOS** — or double-click **`launch.command`**. If Finder opens it as text or
+  blocks it, make it runnable once with `chmod +x launch.command` in Terminal
+  (a fresh `git clone`/ZIP can drop the executable bit), then right-click → Open.
 
 The launcher installs everything on first run, sets up the database with demo +
 test data, starts the server, and opens **http://localhost:3000** in your
