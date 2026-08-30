@@ -1,0 +1,29 @@
+PORTFOLIO MANAGER — how to start (2 steps)
+
+Prerequisite (one time): install Node.js LTS from https://nodejs.org
+(download, double-click the installer, click through). If you skip this,
+the app will pop open the download page for you.
+
+MAC
+  1. Double-click  "Portfolio Manager.app"
+     • First time only: right-click it → Open → Open (clears the macOS
+       security prompt for unsigned apps).
+  2. A Terminal window opens and sets everything up automatically, then your
+     browser opens to the app. Keep that Terminal window open while you use it.
+
+WINDOWS
+  1. Double-click  launch.bat
+  2. A window sets everything up, then your browser opens to the app.
+
+LOG IN
+  demo@portfolio.app / demo1234        (full demo portfolio)
+  alice@portfolio.app / test1234       (growth)
+  bob@portfolio.app   / test1234       (conservative)
+  priya@portfolio.app / test1234       (aggressive)
+
+The app runs only on your computer (localhost) — nothing is uploaded.
+To stop it, close the Terminal/command window. To start again, double-click
+the same launcher.
+
+Trouble? The always-works path: open Terminal/PowerShell in this folder and run
+  npm run launch
