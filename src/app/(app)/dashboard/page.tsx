@@ -105,7 +105,10 @@ export default function Dashboard() {
           </>
         )}
 
-        <Link href="/advisor" className="btn-primary mt-2 w-full">View recommendations →</Link>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Link href="/analytics" className="btn-ghost w-full">📈 Analytics</Link>
+          <Link href="/advisor" className="btn-primary w-full">Recommendations →</Link>
+        </div>
         <p className="px-2 pb-2 pt-1 text-center text-[11px] text-gray-400">Decision-support only — not guaranteed investment advice.</p>
       </div>
     </div>

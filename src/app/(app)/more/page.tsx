@@ -7,6 +7,8 @@ import { Card } from '@/components/ui';
 import { api } from '@/lib/client';
 
 const LINKS = [
+  { href: '/analytics', label: 'Analytics', desc: 'Monthly revenue & cash-flow charts', icon: '📈' },
+  { href: '/expenses', label: 'Expense Tracker', desc: 'Track spending by category', icon: '🧾' },
   { href: '/liabilities', label: 'Liabilities & Loans', desc: 'EMIs, outstanding, interest', icon: '🏦' },
   { href: '/risk', label: 'Risk Profile', desc: 'Appetite, horizon, target allocation', icon: '🎚️' },
   { href: '/import', label: 'Import Center', desc: 'Upload CSV/Excel, broker statements', icon: '⬆️' },
