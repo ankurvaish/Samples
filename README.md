@@ -8,16 +8,33 @@ decision-support recommendations and an AI copilot — all grounded in your data
 > facts, assumptions and recommendations, and carries a confidence level and risk
 > warning.
 
-## Quick start
+## Quick start (Windows, macOS, Linux)
+
+Prerequisite: **Node.js 18.18+** (LTS recommended) — from https://nodejs.org.
+The same three commands work identically on every OS (Windows PowerShell or
+Command Prompt, macOS/Linux Terminal):
 
 ```bash
-npm install            # installs deps + generates Prisma client
-npx prisma db push     # create the SQLite schema
-npm run db:seed        # load a realistic demo portfolio
-npm run dev            # http://localhost:3000
+npm install     # installs deps + generates Prisma client
+npm run setup   # creates .env, builds the SQLite DB, loads demo data
+npm run dev     # serves http://localhost:3000  (localhost only)
 ```
 
-**Demo login:** `demo@portfolio.app` / `demo1234`
+Open **http://localhost:3000** in any browser. **Demo login:**
+`demo@portfolio.app` / `demo1234`.
+
+### Runs on localhost only
+
+The app binds to `127.0.0.1`, so it is reachable **only from the same computer**
+— it is not exposed to your network or the internet. Data lives in a local
+SQLite file (`prisma/dev.db`). Nothing leaves your machine unless you set an
+`ANTHROPIC_API_KEY` (optional, for the LLM copilot).
+
+- No shell/bash needed — `setup` is a plain Node script; native modules are
+  avoided (`bcryptjs`, pure-JS crypto) so there's nothing to compile.
+- `.env` is created automatically on first run from `.env.example`.
+- To keep it running like an installed app: `npm run build && npm start`
+  (also localhost-only).
 
 To enable the LLM-backed copilot, set `ANTHROPIC_API_KEY` in `.env`
 (model defaults to `claude-fable-5`). Without a key, the copilot runs a

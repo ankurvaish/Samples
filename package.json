@@ -3,15 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "setup": "node scripts/setup.mjs",
+    "predev": "node scripts/ensure-env.mjs",
+    "dev": "next dev -H 127.0.0.1",
+    "prebuild": "node scripts/ensure-env.mjs",
     "build": "prisma generate && next build",
-    "start": "next start",
+    "start": "next start -H 127.0.0.1",
     "lint": "next lint",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "share": "bash scripts/share.sh",
     "postinstall": "prisma generate"
+  },
+  "engines": {
+    "node": ">=18.18.0"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

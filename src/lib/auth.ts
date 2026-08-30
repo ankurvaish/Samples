@@ -26,7 +26,10 @@ export async function createSession(userId: string) {
 
   cookies().set(COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
+    // Localhost runs over http, so a Secure cookie would be rejected by the
+    // browser and login would fail. Keep it off by default; set COOKIE_SECURE=true
+    // only when the app is served over HTTPS.
+    secure: process.env.COOKIE_SECURE === 'true',
     sameSite: 'lax',
     path: '/',
     maxAge: MAX_AGE,
