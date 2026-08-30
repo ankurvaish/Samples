@@ -1,0 +1,11 @@
+#!/bin/bash
+# Executable for the Portfolio Manager macOS app bundle.
+# The bundle lives in the repo root, so the repo is three levels up from here:
+#   <repo>/Portfolio Manager.app/Contents/MacOS/PortfolioManager
+# We open Terminal (which loads the user's shell profile, so nvm/Homebrew node
+# is on PATH) and run the cross-platform launcher there, showing progress.
+DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
+
+osascript \
+  -e "tell application \"Terminal\" to do script \"cd '$DIR' && node scripts/launch.mjs || (echo; echo 'Node.js is required — install the LTS from https://nodejs.org, then reopen Portfolio Manager.'; echo)\"" \
+  -e "tell application \"Terminal\" to activate"

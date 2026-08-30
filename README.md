@@ -12,11 +12,12 @@ decision-support recommendations and an AI copilot — all grounded in your data
 
 Install **Node.js 18.18+** once (LTS, from https://nodejs.org), then:
 
-- **Any OS** — run **`npm run launch`** in a terminal (the reliable path everywhere).
-- **Windows** — or just double-click **`launch.bat`**.
-- **macOS** — or double-click **`launch.command`**. If Finder opens it as text or
-  blocks it, make it runnable once with `chmod +x launch.command` in Terminal
-  (a fresh `git clone`/ZIP can drop the executable bit), then right-click → Open.
+- **macOS** — double-click **`Portfolio Manager.app`**. First time only: right-click
+  → Open to clear Gatekeeper. If it won't open (a `git clone`/ZIP from GitHub can
+  drop the Unix executable bit), run this once in Terminal, then double-click:
+  `chmod +x "Portfolio Manager.app/Contents/MacOS/PortfolioManager"`
+- **Windows** — double-click **`launch.bat`**.
+- **Any OS** — or run **`npm run launch`** in a terminal (always works).
 
 The launcher installs everything on first run, sets up the database with demo +
 test data, starts the server, and opens **http://localhost:3000** in your
