@@ -7,11 +7,16 @@ async function main() {
   const email = 'demo@portfolio.app';
   const passwordHash = await bcrypt.hash('demo1234', 10);
 
-  // Reset demo user idempotently
+  // Reset demo user idempotently (cascades holdings, txns, expenses, etc.)
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     await prisma.user.delete({ where: { id: existing.id } });
   }
+  // Instruments/prices/MFs are global (not user-scoped), so clear them too to
+  // keep the seed re-runnable without unique-constraint (ISIN) collisions.
+  await prisma.price.deleteMany({});
+  await prisma.mutualFund.deleteMany({});
+  await prisma.instrument.deleteMany({});
 
   const user = await prisma.user.create({
     data: { email, name: 'Demo Investor', passwordHash, baseCurrency: 'INR' },
@@ -174,6 +179,53 @@ async function main() {
         externalId: `seed:${t.type}:${t.name}:${t.amount}`,
       },
     });
+  }
+
+  // --- Monthly income (dividends + interest) over the last 12 months ---
+  const monthStart = (monthsAgo: number) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - monthsAgo, 12);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  };
+  for (let m = 11; m >= 0; m--) {
+    // Dividends land roughly quarterly; interest from liquid/debt funds monthly.
+    if (m % 3 === 0) {
+      const amt = 4200 + Math.round(Math.random() * 2600);
+      await prisma.transaction.create({
+        data: { userId: user.id, type: 'DIVIDEND', tradeDate: monthStart(m), amount: amt, notes: 'Equity dividends', externalId: `seed:DIV:${m}` },
+      });
+    }
+    const interest = 1400 + Math.round(Math.random() * 900);
+    await prisma.transaction.create({
+      data: { userId: user.id, type: 'INTEREST', tradeDate: monthStart(m), amount: interest, notes: 'Liquid/debt fund accrual', externalId: `seed:INT:${m}` },
+    });
+  }
+
+  // --- Expenses over the last 6 months (recurring + variable) ---
+  const expenseTemplate: { category: string; description: string; amount: number; recurring: boolean }[] = [
+    { category: 'HOUSING', description: 'Rent / maintenance', amount: 28000, recurring: true },
+    { category: 'UTILITIES', description: 'Electricity, internet, phone', amount: 4200, recurring: true },
+    { category: 'FOOD', description: 'Groceries & dining', amount: 18500, recurring: true },
+    { category: 'TRANSPORT', description: 'Fuel & cabs', amount: 6800, recurring: true },
+    { category: 'INSURANCE', description: 'Term + health premium', amount: 5200, recurring: true },
+    { category: 'ENTERTAINMENT', description: 'Subscriptions & outings', amount: 3500, recurring: false },
+    { category: 'SHOPPING', description: 'Household & personal', amount: 7400, recurring: false },
+    { category: 'HEALTH', description: 'Pharmacy & checkups', amount: 2600, recurring: false },
+  ];
+  for (let m = 5; m >= 0; m--) {
+    for (const e of expenseTemplate) {
+      // vary the non-recurring items month to month
+      const jitter = e.recurring ? 1 : 0.5 + Math.random();
+      const spentAt = monthStart(m);
+      spentAt.setDate(3 + Math.floor(Math.random() * 24));
+      await prisma.expense.create({
+        data: {
+          userId: user.id, category: e.category, description: e.description,
+          amount: Math.round(e.amount * jitter), spentAt, recurring: e.recurring,
+        },
+      });
+    }
   }
 
   // --- A sample alert + watchlist + decision log ---

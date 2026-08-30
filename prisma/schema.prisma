@@ -42,6 +42,7 @@ model User {
   auditLogs       AuditLog[]
   importJobs      FeedImportJob[]
   importFiles     ImportFile[]
+  expenses        Expense[]
 }
 
 // A logical account: a broker demat, an MF folio house, a bank account, a loan
@@ -459,4 +460,27 @@ model AuditLog {
   createdAt DateTime @default(now())
 
   @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Cash-flow tracking
+// ---------------------------------------------------------------------------
+
+// A spending record. Feeds the monthly analytics (income vs expenses) and the
+// cash-runway calculation (average monthly expenses added to EMI outflow).
+model Expense {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // HOUSING | FOOD | TRANSPORT | UTILITIES | EMI | INSURANCE |
+  // HEALTH | ENTERTAINMENT | EDUCATION | SHOPPING | OTHER
+  category    String   @default("OTHER")
+  description String?
+  amount      Float
+  spentAt     DateTime
+  // true for regular monthly outflows (rent, subscriptions) used in runway calc
+  recurring   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([userId, spentAt])
 }

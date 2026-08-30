@@ -8,6 +8,7 @@ import {
   herfindahl,
   type CashflowPoint,
 } from './finance';
+import { averageMonthlyExpense } from './analyticsMonthly';
 
 export type AssetClass = 'Equity' | 'Debt' | 'Hybrid' | 'Cash' | 'Gold' | 'Other';
 
@@ -246,9 +247,10 @@ export async function computePortfolio(userId: string): Promise<PortfolioAnalyti
       ? liabilities.reduce((s, l) => s + l.interestRate * l.outstanding, 0) / totalOutstanding
       : 0;
 
-  // Liquidity & cash runway
+  // Liquidity & cash runway (EMIs + average recent living expenses)
   const liquidValue = positions.filter((p) => p.isLiquid).reduce((s, p) => s + p.currentValue, 0);
-  const monthlyOutflow = monthlyEmi; // extend with living expenses when captured
+  const avgMonthlyExpense = await averageMonthlyExpense(userId, 3);
+  const monthlyOutflow = monthlyEmi + avgMonthlyExpense;
   const cashRunwayMonths = monthlyOutflow > 0 ? liquidValue / monthlyOutflow : null;
 
   // Overlap (look-through across MF underlying holdings + direct equity)
